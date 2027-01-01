@@ -78,6 +78,7 @@ private:
 	bool m_mouseMoving;
 	bool m_intStep;
 	QPoint m_origMousePos;
+	float m_dragLeftOver = 0.f;
 	int m_displayOffset;
 	QString m_label;
 

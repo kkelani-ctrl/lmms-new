@@ -539,11 +539,11 @@ void AudioFileProcessorWaveView::knob::slideTo(double v, bool check_bound)
 	emit sliderMoved(model()->value());
 }
 
-float AudioFileProcessorWaveView::knob::getValue(const QPoint & p)
+float AudioFileProcessorWaveView::knob::getValue(const QPointF& delta, Qt::KeyboardModifiers modifiers)
 {
 	const double dec_fact = ! m_waveView ? 1 :
 		static_cast<double>(m_waveView->m_to - m_waveView->m_from) / m_waveView->m_sample->sampleSize();
-	const float inc = Knob::getValue(p) * dec_fact;
+	const float inc = Knob::getValue(delta, modifiers) * dec_fact;
 
 	return inc;
 }

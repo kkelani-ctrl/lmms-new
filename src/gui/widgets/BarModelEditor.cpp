@@ -13,7 +13,7 @@ BarModelEditor::BarModelEditor(QString text, FloatModel * floatModel, QWidget * 
 	m_textColor(palette().text().color())
 {
 	setModel(floatModel);
-	connect(this, &BarModelEditor::sliderPressed, this, [this] { setPosition(m_lastMousePos); });
+	connect(this, &BarModelEditor::sliderPressed, this, [this] { setPosition(m_lastMousePos, Qt::NoModifier); });
 }
 
 QSizePolicy BarModelEditor::sizePolicy() const
@@ -63,11 +63,12 @@ void BarModelEditor::setTextColor(QColor const & textColor)
 }
 
 
-void BarModelEditor::setPosition(const QPoint& p)
+void BarModelEditor::setPosition(const QPointF& globalPos, Qt::KeyboardModifiers)
 {
 	FloatModel* mod = model();
 	if (mod->range() == 0) { return; }
 
+	const QPoint p = mapFromGlobal(globalPos.toPoint());
 	const float percentage = static_cast<float>(p.x() - valueRect().left()) / valueRect().width();
 	const float scaledValue = mod->inverseNormValue(percentage);
 	const auto step = mod->step<float>();

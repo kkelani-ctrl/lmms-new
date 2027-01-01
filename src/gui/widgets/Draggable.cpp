@@ -41,7 +41,8 @@ Draggable::Draggable(DirectionOfManipulation directionOfManipulation,
 	  m_pointA(pointA),
 	  m_pointB(pointB),
 	  m_defaultValue(0),
-	  m_hasDefaultValPixmap(false)
+	  m_hasDefaultValPixmap(false),
+	  m_lastParentPos()
 {
 	setModel(floatModel);
 	connect(model(), &FloatModel::dataChanged, this, &Draggable::handleMovement);
@@ -87,7 +88,7 @@ void Draggable::mouseMoveEvent(QMouseEvent* me)
 	updateInteractionState(me);
 
 	QPoint pPos = mapToParent(me->pos());
-	if (currentInteraction() == InteractionType::MouseDrag && pPos != m_lastMousePos)
+	if (currentInteraction() == InteractionType::MouseDrag && pPos != m_lastParentPos)
 	{
 		float point = (directionOfManipulation() == DirectionOfManipulation::Vertical) ? pPos.y() : pPos.x();
 		float progress = (point - m_pointA) / (m_pointB - m_pointA);
@@ -107,7 +108,7 @@ void Draggable::mouseMoveEvent(QMouseEvent* me)
 		}
 
 		emit sliderMoved(model()->value());
-		m_lastMousePos = pPos;
+		m_lastParentPos = pPos;
 
 		showTextFloat();
 	}

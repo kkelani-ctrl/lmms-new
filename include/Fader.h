@@ -180,6 +180,8 @@ private:
 	 * jumping immediately to the click position.
 	 */
 	int m_knobCenterOffset {0};
+	int m_lastDragY {0};
+	bool m_fineDragActive {false};
 
 	bool m_levelsDisplayedInDBFS {true};
 	bool m_modelIsLinear {false};

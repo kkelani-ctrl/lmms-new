@@ -46,6 +46,8 @@
 
 #include "Fader.h"
 
+#include <algorithm>
+
 #include <QInputDialog>
 #include <QMouseEvent>
 #include <QPainter>
@@ -73,7 +75,7 @@ SimpleTextFloat* Fader::s_textFloat = nullptr;
 Fader::Fader(FloatModel* model, const QString& name, QWidget* parent, bool modelIsLinear) :
 	QWidget(parent),
 	FloatModelView(model, this),
-	m_knobSize(embed::logicalSize(m_knob)),
+	m_knobSize(QSize(23, 12)),
 	m_modelIsLinear(modelIsLinear)
 {
 	if (s_textFloat == nullptr)
@@ -174,8 +176,34 @@ void Fader::contextMenuEvent(QContextMenuEvent* ev)
 void Fader::mouseMoveEvent(QMouseEvent* mouseEvent)
 {
 	const int localY = position(mouseEvent).y();
+	const bool fineDrag = mouseEvent->modifiers() & (Qt::ShiftModifier | Qt::ControlModifier);
 
-	setVolumeByLocalPixelValue(localY);
+	if (fineDrag)
+	{
+		// Relative fine adjustment: moving up raises the fader, independent of
+		// where the cursor sits on the track.
+		const int dy = m_lastDragY - localY;
+		if (dy != 0)
+		{
+			adjustModelByDBDelta(dy * 0.08f);
+			m_fineDragActive = true;
+		}
+	}
+	else
+	{
+		if (m_fineDragActive)
+		{
+			// Resume absolute dragging from the current handle position so the
+			// fader does not jump when the modifier is released.
+			const auto knobLowerPosY = calculateKnobPosYFromModel();
+			const auto knobCenterPos = knobLowerPosY - (m_knobSize.height() / 2);
+			m_knobCenterOffset = localY - knobCenterPos;
+			m_fineDragActive = false;
+		}
+		setVolumeByLocalPixelValue(localY);
+	}
+
+	m_lastDragY = localY;
 
 	updateTextFloat();
 	s_textFloat->show();
@@ -190,6 +218,21 @@ void Fader::mousePressEvent(QMouseEvent* mouseEvent)
 {
 	const auto pos = position(mouseEvent);
 
+	const bool resetClick = mouseEvent->button() == Qt::MiddleButton
+		|| (mouseEvent->button() == Qt::LeftButton
+			&& (mouseEvent->modifiers() & Qt::AltModifier)
+			&& !(mouseEvent->modifiers() & KBD_COPY_MODIFIER));
+	if (resetClick)
+	{
+		if (auto* thisModel = model())
+		{
+			thisModel->addJournalCheckPoint();
+			thisModel->reset();
+		}
+		mouseEvent->accept();
+		return;
+	}
+
 	if (mouseEvent->button() == Qt::LeftButton &&
 			!(mouseEvent->modifiers() & KBD_COPY_MODIFIER))
 	{
@@ -201,6 +244,8 @@ void Fader::mousePressEvent(QMouseEvent* mouseEvent)
 		}
 
 		const int localY = pos.y();
+		m_lastDragY = localY;
+		m_fineDragActive = false;
 		const auto knobLowerPosY = calculateKnobPosYFromModel();
 		const auto knobUpperPosY = knobLowerPosY - m_knobSize.height();
 
@@ -262,6 +307,7 @@ void Fader::mouseReleaseEvent(QMouseEvent* mouseEvent)
 
 	// Always reset the offset to 0 regardless of which mouse button is pressed
 	m_knobCenterOffset = 0;
+	m_fineDragActive = false;
 
 	s_textFloat->hide();
 }
@@ -558,8 +604,18 @@ void Fader::paintEvent(QPaintEvent* ev)
 		paintFaderTicks(painter);
 	}
 
-	// Draw the knob
-	painter.drawPixmap((width() - m_knobSize.width()) / 2, calculateKnobPosYFromModel() - m_knobSize.height(), m_knob);
+	// Draw a flat fader cap with an accent grip line.
+	painter.setRenderHint(QPainter::Antialiasing);
+	const int capW = std::max(14, width() - 6);
+	const int capH = 12;
+	const int capX = (width() - capW) / 2;
+	const int capY = calculateKnobPosYFromModel() - capH;
+	const QRectF capRect(capX, capY, capW, capH);
+	painter.setPen(QPen(QColor(78, 88, 100), 1.0));
+	painter.setBrush(QColor(42, 48, 56));
+	painter.drawRoundedRect(capRect, 2.5, 2.5);
+	painter.setPen(QPen(QColor(61, 220, 151), 2.0, Qt::SolidLine, Qt::RoundCap));
+	painter.drawLine(QPointF(capX + 3, capY + capH / 2.0), QPointF(capX + capW - 3, capY + capH / 2.0));
 }
 
 void Fader::paintLevels(QPaintEvent* ev, QPainter& painter, bool linear)

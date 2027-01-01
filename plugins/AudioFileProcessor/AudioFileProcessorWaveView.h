@@ -90,7 +90,7 @@ public:
 
 
 	protected:
-		float getValue(const QPoint & p);
+		float getValue(const QPointF& delta, Qt::KeyboardModifiers modifiers) override;
 
 
 	private:

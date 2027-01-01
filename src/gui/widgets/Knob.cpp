@@ -389,7 +389,6 @@ void Knob::drawKnob( QPainter * _p )
 	auto scale = devicePixelRatioF();
 	_p->scale(1.0 / scale, 1.0 / scale);
 	bool enabled = this->isEnabled();
-	QColor currentArcColor = enabled ? m_arcActiveColor : m_arcInactiveColor;
 	QColor currentLineColor = enabled ? m_lineActiveColor : m_lineInactiveColor;
 
 	if( updateAngle() == false && !m_cache.isNull() )
@@ -402,8 +401,6 @@ void Knob::drawKnob( QPainter * _p )
 
 	QPainter p( &m_cache );
 	p.scale(scale, scale);
-
-	QPoint mid;
 
 	if( m_knobNum == KnobType::Styled )
 	{
@@ -435,56 +432,32 @@ void Knob::drawKnob( QPainter * _p )
 	}
 
 
-	// Old-skool knobs
+	// Flat arc knobs: a dark body, a muted track, and a colored value arc.
 	auto const szKnob = embed::logicalSize(*m_knobPixmap);
-	const float radius = szKnob.width() / 2.0f - 1;
-	mid = QPoint(width() / 2, szKnob.height() / 2);
+	const float radius = szKnob.width() / 2.0f - 1.5f;
+	const QPointF midF(width() / 2.0, szKnob.height() / 2.0);
 
-	p.drawPixmap(width() / 2 - szKnob.width() / 2, 0, *m_knobPixmap);
+	p.setRenderHint(QPainter::Antialiasing);
 
-	p.setRenderHint( QPainter::Antialiasing );
+	const QColor bodyColor = enabled ? QColor(38, 44, 52) : QColor(32, 36, 42);
+	const QColor rimColor = enabled ? QColor(62, 70, 80) : QColor(48, 54, 62);
+	p.setPen(QPen(rimColor, 1.0));
+	p.setBrush(bodyColor);
+	p.drawEllipse(midF, radius - 2.4f, radius - 2.4f);
 
-	const int centerAngle = angleFromValue( model()->inverseScaledValue( model()->centerValue() ), model()->minValue(), model()->maxValue(), m_totalAngle );
+	const int centerAngle = angleFromValue(model()->inverseScaledValue(model()->centerValue()), model()->minValue(), model()->maxValue(), m_totalAngle);
+	const QRectF arcRect(midF.x() - radius, midF.y() - radius, radius * 2.0, radius * 2.0);
+	const qreal arcWidth = szKnob.width() <= 20 ? 2.0 : 2.6;
 
-	const int arcLineWidth = 2;
-	const int arcRectSize = szKnob.width() - arcLineWidth;
+	p.setBrush(Qt::NoBrush);
+	p.setPen(QPen(enabled ? QColor(78, 88, 100) : QColor(58, 64, 72), arcWidth, Qt::SolidLine, Qt::RoundCap));
+	p.drawArc(arcRect, 225 * 16, -static_cast<int>(m_totalAngle) * 16);
 
-	p.setPen(QPen(currentArcColor, 2));
-	p.drawArc( mid.x() - arcRectSize/2, 1, arcRectSize, arcRectSize, 315*16, 16*m_totalAngle );
+	p.setPen(QPen(currentLineColor, arcWidth, Qt::SolidLine, Qt::RoundCap));
+	p.drawArc(arcRect, (90 - centerAngle) * 16, -16 * (m_angle - centerAngle));
 
-	p.setPen(QPen(currentLineColor, 2));
-	switch( m_knobNum )
-	{
-		case KnobType::Small17:
-		{
-			p.drawLine( calculateLine( mid, radius-2 ) );
-			break;
-		}
-		case KnobType::Bright26:
-		{
-			p.drawLine( calculateLine( mid, radius-5 ) );
-			break;
-		}
-		case KnobType::Dark28:
-		{
-			const float rb = qMax<float>( ( radius - 10 ) / 3.0,
-									0.0 );
-			const float re = qMax<float>( ( radius - 4 ), 0.0 );
-			QLineF ln = calculateLine( mid, re, rb );
-			ln.translate( 1, 1 );
-			p.drawLine( ln );
-			break;
-		}
-		case KnobType::Vintage32:
-		{
-			p.drawLine( calculateLine( mid, radius-2, 2 ) );
-			break;
-		}
-		case KnobType::Styled:
-			break;
-	}
-
-	p.drawArc( mid.x() - arcRectSize/2, 1, arcRectSize, arcRectSize, (90-centerAngle)*16, -16*(m_angle-centerAngle) );
+	p.setPen(QPen(currentLineColor, 1.6, Qt::SolidLine, Qt::RoundCap));
+	p.drawLine(calculateLine(midF, radius - 4.0f, radius * 0.28f));
 
 	p.end();
 
@@ -502,9 +475,10 @@ void Knob::drawLabel(QPainter& p)
 		auto fm = p.fontMetrics();
 		const auto x = (width() - fm.horizontalAdvance(m_label)) / 2;
 		const auto descent = fixedFontSizeLabelRendering() ? 2 : fm.descent();
-		const auto y = height() - descent; 
+		const auto y = height() - descent;
 
-		p.setPen(textColor());
+		const QColor enabledText = isEnabled() ? QColor(214, 220, 228) : QColor(120, 128, 138);
+		p.setPen(enabledText);
 		p.drawText(x, y, m_label);
 	}
 }

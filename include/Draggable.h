@@ -69,6 +69,7 @@ private:
 	float m_pointB;
 	float m_defaultValue;
 	bool m_hasDefaultValPixmap;
+	QPoint m_lastParentPos;
 };
 
 } // namespace lmms::gui
