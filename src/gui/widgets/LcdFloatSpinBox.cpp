@@ -147,6 +147,7 @@ void LcdFloatSpinBox::mousePressEvent(QMouseEvent* event)
 	{
 		m_mouseMoving = true;
 		m_origMousePos = globalPosition(event);
+		m_dragLeftOver = 0.f;
 
 		AutomatableModel *thisModel = model();
 		if (thisModel)
@@ -167,12 +168,24 @@ void LcdFloatSpinBox::mouseMoveEvent(QMouseEvent* event)
 	if (m_mouseMoving)
 	{
 		const auto globalPos = globalPosition(event);
-		int dy = globalPos.y() - m_origMousePos.y();
-		if (getGUI()->mainWindow()->isShiftPressed()) { dy = qBound(-4, dy/4, 4); }
-		if (dy > 1 || dy < -1)
+		const int dy = globalPos.y() - m_origMousePos.y();
+		if (dy != 0)
 		{
-			model()->setValue(model()->value() - dy / 2 * getStep());
-			emit manualChange();
+			// Moving the mouse up increases the value. Shift/Ctrl give fine control.
+			float sensitivity = 0.5f;
+			if (event->modifiers() & (Qt::ShiftModifier | Qt::ControlModifier))
+			{
+				sensitivity = 0.1f;
+			}
+			m_dragLeftOver += -dy * sensitivity * getStep();
+			const float step = getStep();
+			const float delta = std::trunc(m_dragLeftOver / step) * step;
+			if (!approximatelyEqual(delta, 0.f))
+			{
+				model()->setValue(model()->value() + delta);
+				m_dragLeftOver -= delta;
+				emit manualChange();
+			}
 			m_origMousePos = globalPos;
 		}
 	}

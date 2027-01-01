@@ -27,6 +27,7 @@
 #include "FloatModelEditorBase.h"
 
 #include <QApplication>
+#include <QGuiApplication>
 #include <QInputDialog>
 #include <QPainter>
 #include <QTimerEvent>
@@ -35,10 +36,8 @@
 #include "DeprecationHelper.h"
 #include "CaptionMenu.h"
 #include "ControllerConnection.h"
-#include "GuiApplication.h"
 #include "KeyboardShortcuts.h"
 #include "LocaleHelper.h"
-#include "MainWindow.h"
 #include "ProjectJournal.h"
 #include "SimpleTextFloat.h"
 #include "StringPairDrag.h"
@@ -124,22 +123,26 @@ void FloatModelEditorBase::showTextFloat(bool forceTextUpdate)
 }
 
 
-float FloatModelEditorBase::getValue(const QPoint & p)
+float FloatModelEditorBase::getValue(const QPointF& delta, Qt::KeyboardModifiers modifiers)
 {
-	// Find out which direction/coordinate is relevant for this control
-	const int coordinate = m_directionOfManipulation == DirectionOfManipulation::Vertical ? p.y() : -p.x();
+	// `delta` is current global mouse position minus the previous one.
+	// Qt's Y axis grows downward, so invert it: moving the mouse up increases the value.
+	// Horizontal movement is ignored for vertical knobs so a slightly diagonal drag
+	// cannot reverse the value.
+	const float pixels = m_directionOfManipulation == DirectionOfManipulation::Vertical
+		? static_cast<float>(-delta.y())
+		: static_cast<float>(delta.x());
 
-	// knob value increase is linear to mouse movement
-	float value = .4f * coordinate;
-
-	// if shift pressed we want slower movement
-	if (getGUI()->mainWindow()->isShiftPressed())
+	// About 200 pixels of travel covers the full range.
+	// Hold Ctrl or Shift while dragging for fine adjustment.
+	// Shift+click without dragging still starts a value drag onto another control.
+	float sensitivity = 0.5f;
+	if (modifiers & (Qt::ShiftModifier | Qt::ControlModifier))
 	{
-		value /= 4.0f;
-		value = qBound(-4.0f, value, 4.0f);
+		sensitivity /= 5.0f;
 	}
 
-	return value * pageSize();
+	return pixels * sensitivity * pageSize();
 }
 
 
@@ -199,6 +202,21 @@ void FloatModelEditorBase::mousePressEvent(QMouseEvent * me)
 {
 	updateInteractionState(me);
 
+	const bool resetClick = me->button() == Qt::MiddleButton
+		|| (me->button() == Qt::LeftButton
+			&& (me->modifiers() & Qt::AltModifier)
+			&& !(me->modifiers() & KBD_COPY_MODIFIER));
+	if (resetClick)
+	{
+		if (auto* thisModel = model())
+		{
+			thisModel->addJournalCheckPoint();
+			thisModel->reset();
+		}
+		me->accept();
+		return;
+	}
+
 	if (isMouseDragAdjustment(me))
 	{
 		AutomatableModel *thisModel = model();
@@ -208,7 +226,7 @@ void FloatModelEditorBase::mousePressEvent(QMouseEvent * me)
 			thisModel->saveJournallingState(false);
 		}
 
-		m_lastMousePos = position(me);
+		m_lastMousePos = globalPosition(me);
 		m_leftOver = 0.0f;
 
 		emit sliderPressed();
@@ -233,12 +251,11 @@ void FloatModelEditorBase::mouseMoveEvent(QMouseEvent * me)
 {
 	updateInteractionState(me);
 
-	const auto pos = position(me);
+	const QPointF pos = globalPosition(me);
 	if (m_interaction == InteractionType::MouseDrag && pos != m_lastMousePos)
 	{
-		setPosition(pos);
+		setPosition(pos, me->modifiers() | QGuiApplication::keyboardModifiers());
 		emit sliderMoved(model()->value());
-		// original position for next time is current position
 		m_lastMousePos = pos;
 	}
 
@@ -390,14 +407,13 @@ void FloatModelEditorBase::wheelEvent(QWheelEvent * we)
 }
 
 
-void FloatModelEditorBase::setPosition(const QPoint & p)
+void FloatModelEditorBase::setPosition(const QPointF& globalPos, Qt::KeyboardModifiers modifiers)
 {
-	// knob position is changed depending on last mouse position
-	const float valueOffset = getValue(p - m_lastMousePos) + m_leftOver;
+	const float valueOffset = getValue(globalPos - m_lastMousePos, modifiers) + m_leftOver;
 	const float currentValue = model()->value();
-	const float scaledValueOffset = currentValue - model()->scaledValue(model()->inverseScaledValue(currentValue) - valueOffset);
+	const float scaledValue = model()->scaledValue(model()->inverseScaledValue(currentValue) + valueOffset);
 	const auto step = model()->step<float>();
-	const float roundedValue = std::round((currentValue - scaledValueOffset) / step) * step;
+	const float roundedValue = std::round(scaledValue / step) * step;
 
 	if (!approximatelyEqual(roundedValue, currentValue))
 	{
@@ -406,7 +422,9 @@ void FloatModelEditorBase::setPosition(const QPoint & p)
 	}
 	else
 	{
-		if (valueOffset > 0 && approximatelyEqual(currentValue, model()->minValue()))
+		const bool atMin = approximatelyEqual(currentValue, model()->minValue());
+		const bool atMax = approximatelyEqual(currentValue, model()->maxValue());
+		if ((valueOffset < 0 && atMin) || (valueOffset > 0 && atMax))
 		{
 			m_leftOver = 0.0f;
 		}

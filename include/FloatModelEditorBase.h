@@ -28,8 +28,10 @@
 #define LMMS_GUI_FLOAT_MODEL_EDITOR_BASE_H
 
 #include <QPoint>
+#include <QPointF>
 #include <QWidget>
 #include <optional>
+#include <Qt>
 
 #include "AutomatableModelView.h"
 
@@ -113,7 +115,7 @@ protected:
 #endif
 	void leaveEvent(QEvent *event) override;
 
-	virtual float getValue(const QPoint & p);
+	virtual float getValue(const QPointF& delta, Qt::KeyboardModifiers modifiers);
 
 	/**
 	 * @returns the current value of the model as a string
@@ -155,7 +157,7 @@ protected:
 
 	const SimpleTextFloat& textFloat() const { return *s_textFloat; }
 
-	virtual void setPosition(const QPoint & p);
+	virtual void setPosition(const QPointF& globalPos, Qt::KeyboardModifiers modifiers);
 
 	inline float pageSize() const
 	{
@@ -209,7 +211,7 @@ protected:
 	 */
 	FloatingTextType floatingTextType() const;
 
-	QPoint m_lastMousePos; //!< mouse position in last mouseMoveEvent
+	QPointF m_lastMousePos; //!< global mouse position from the last drag event
 	float m_leftOver;
 
 private slots:

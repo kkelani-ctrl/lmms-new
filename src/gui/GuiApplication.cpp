@@ -43,6 +43,8 @@
 #include <QApplication>
 #include <QDebug>
 #include <QDir>
+#include <QFont>
+#include <QFontInfo>
 #include <QtGlobal>
 #include <QHBoxLayout>
 #include <QLabel>
@@ -115,6 +117,19 @@ GuiApplication::GuiApplication()
 
 	QApplication::setPalette( *lpal );
 	LmmsStyle::s_palette = lpal;
+
+	QFont uiFont;
+#ifdef LMMS_BUILD_WIN32
+	uiFont = QFont(QStringLiteral("Segoe UI"));
+#else
+	uiFont = QFont(QStringLiteral("Inter"));
+	if (!QFontInfo(uiFont).family().contains(QStringLiteral("Inter"), Qt::CaseInsensitive))
+	{
+		uiFont = QFont(QStringLiteral("Noto Sans"));
+	}
+#endif
+	uiFont.setPixelSize(12);
+	qApp->setFont(uiFont);
 
 #ifdef LMMS_BUILD_APPLE
 	QApplication::setAttribute(Qt::AA_DontShowIconsInMenus, true);

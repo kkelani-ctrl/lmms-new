@@ -44,7 +44,7 @@ public:
 
 	BarModelEditor(QString text, FloatModel * floatModel, QWidget * parent = nullptr);
 
-	void setPosition(const QPoint& p) override;
+	void setPosition(const QPointF& globalPos, Qt::KeyboardModifiers modifiers) override;
 
 	// Define how the widget will behave in a layout
 	QSizePolicy sizePolicy() const;
